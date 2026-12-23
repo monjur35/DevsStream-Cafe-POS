@@ -57,10 +57,13 @@ data class Checkout(
     }
 }
 
-interface OrderLedger {
-    suspend fun begin(cart: Cart, menu: Catalog, quoteTime: BusinessTime): Checkout
+fun interface PaidSaleStore {
     /** Single-transaction storage path for a fully covered sale without a terminal operation. */
     suspend fun savePaidSale(cart: Cart, menu: Catalog, time: BusinessTime, payment: Attempt): Checkout
+}
+
+interface OrderLedger : PaidSaleStore {
+    suspend fun begin(cart: Cart, menu: Catalog, quoteTime: BusinessTime): Checkout
     suspend fun find(id: String): Checkout?
     suspend fun unfinished(): List<Checkout>
     suspend fun reserveCard(id: String, amountPoisha: Long, reference: String = UUID.randomUUID().toString()): Checkout

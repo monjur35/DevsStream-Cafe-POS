@@ -9,8 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.monjur.cafepos.data.api.CallBehavior
 import com.monjur.cafepos.data.api.FakeCatalogApi
-import com.monjur.cafepos.domain.order.Cart
-import com.monjur.cafepos.domain.order.CartStore
+import com.monjur.cafepos.domain.order.*
 import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.RefreshResult
 import com.monjur.cafepos.domain.time.BusinessClock
@@ -42,8 +41,12 @@ class CashierTest {
             override suspend fun current() = api.getCatalog().catalog
             override suspend fun refresh() = RefreshResult.REQUEST_FAILED
         }
+        val store = PaidSaleStore { cart, _, _, payment ->
+            Checkout(cart.id, payment.amountPoisha, listOf(payment), "T1-20261120-0001", UploadState.PENDING)
+        }
+        val clock = BusinessClock { time }
         ui.setContent {
-            val model = androidx.compose.runtime.remember { CatalogViewModel(repository, carts, BusinessClock { time }) }
+            val model = androidx.compose.runtime.remember { CatalogViewModel(repository, carts, clock, CashCheckout(store, clock)) }
             val state by model.status.collectAsState()
             CafePOSTheme { MainScreen(ConnectionStatus.OFFLINE, state, model) }
         }
@@ -87,6 +90,18 @@ class CashierTest {
         ui.onNodeWithText("Total changed").assertExists()
         ui.onNodeWithText("Previous total  1,094.00 BDT").assertExists()
         ui.onNode(hasText("1,176.00 BDT") and hasAnyAncestor(isDialog())).assertExists()
+        val cash = ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        cash.performTextInput("1175.99")
+        ui.onNodeWithText("Short by  0.01 BDT").assertExists()
+        ui.onNodeWithText("Confirm cash").assertIsNotEnabled()
+        cash.performTextReplacement("1200")
+        ui.onNodeWithText("Change  24.00 BDT").assertExists()
+        click("Confirm cash")
+        ui.onNodeWithText("Done").assertExists()
+        ui.onNodeWithText("Paid  1,176.00 BDT").assertExists()
+        ui.onNodeWithText("Change  24.00 BDT").assertExists()
+        click("New order")
+        ui.onNodeWithText("Latte").assertExists()
     }
 }
 

@@ -11,6 +11,9 @@ The menu stays available without a sample. Automatic time setup still needs a so
 
 The cashier can edit a draft. Starting checkout locks the quote. A partial payment leaves the balance due, and an unresolved card attempt blocks further payment until its status is known.
 A decline releases the unpaid balance. Once the full amount is recorded, the cashier gets a receipt and the sale stays paid even when offline.
+
+For cash, I record only the amount owed. If the bill is 231 BDT and the customer hands over 250 BDT, the cashier sees 19 BDT change. The payment stays at 231 BDT so the till and the uploaded sale agree. The cash received and change appear on the confirmation screen only. A retry uses the same payment ID and returns the existing receipt.
+
 Upload starts as PENDING. Acknowledgement changes it to SYNCED. After five failures the cashier can retry a FAILED upload without taking payment again.
 
 ### D3 — When are the order ID and card reference saved?

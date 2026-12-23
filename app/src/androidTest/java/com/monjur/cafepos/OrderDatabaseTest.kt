@@ -120,17 +120,26 @@ class OrderDatabaseTest {
         val draft = cart("direct")
         val menu = api.getCatalog().catalog
         ledger.save(draft)
-        val payment = Attempt("cash", PaymentKind.CASH, 23_100L, AttemptState.APPROVED)
+        val tender = CashTender.parse("250", 23_100L)!!
+        suspend fun confirm() = CashCheckout(ledger) { time }(draft, menu, tender)
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER reject_payment BEFORE INSERT ON payments BEGIN SELECT RAISE(ABORT, 'failure'); END"
         )
-        assertTrue(runCatching { ledger.savePaidSale(draft, menu, time, payment) }.isFailure)
+        assertTrue(runCatching { confirm() }.isFailure)
         reopen()
         assertEquals(draft, ledger.load())
         assertNull(ledger.find(draft.id))
         assertTrue(db.orderLines().lines(draft.id).isEmpty())
         db.openHelper.writableDatabase.execSQL("DROP TRIGGER reject_payment")
-        val paid = ledger.savePaidSale(draft, menu, time, payment)
+        val result = confirm() as CashResult.Paid
+        assertEquals(1_900L, result.tender.changePoisha)
+        reopen()
+        assertEquals(result, confirm())
+        val paid = ledger.find(draft.id)!!
+        assertEquals(23_100L, paid.payablePoisha)
+        assertEquals(23_100L, paid.attempts.single().amountPoisha)
+        assertEquals(0L, paid.remainingPoisha)
+        assertEquals(UploadState.PENDING, paid.upload)
         assertEquals("T1-20261119-0001", paid.receipt)
         assertNull(ledger.load())
         assertEquals(1, db.orderLines().lines(draft.id).size)

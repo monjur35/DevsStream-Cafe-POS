@@ -87,21 +87,14 @@ fun MainScreen(status: ConnectionStatus, state: CashierState, viewModel: Catalog
         }
     }
     if (menu != null) state.draft?.let { ItemDialog(menu, it, viewModel) }
-    if (state.reviewing && state.quote != null) {
-        val quote = state.quote
-        AlertDialog(
-            onDismissRequest = viewModel::dismissReview,
-            title = { Text(if (state.previousTotal != null) "Total changed" else "Order review") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.previousTotal?.let { Text("Previous total  ${formatBdt(it)}") }
-                    Text(formatBdt(quote.payablePoisha), style = MaterialTheme.typography.headlineMedium)
-                    Text("Checked at ${quote.serverTime.dhakaTime.toLocalTime().withNano(0)} · Dhaka")
-                    Text("No payment has been taken.")
-                }
-            },
-            confirmButton = { TextButton(onClick = viewModel::dismissReview) { Text("Back to order") } }
-        )
+    if (state.reviewing) {
+        CashCheckoutDialog(state, viewModel::enterCash, viewModel::confirmCash, viewModel::dismissReview)
+    }
+    state.paid?.let { paid ->
+        ReceiptDialog(paid) {
+            orderOpen = false
+            viewModel.newOrder()
+        }
     }
 }
 

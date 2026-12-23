@@ -1,8 +1,7 @@
 package com.monjur.cafepos.presentation
 
 import com.monjur.cafepos.data.api.CafeCatalog
-import com.monjur.cafepos.domain.order.Cart
-import com.monjur.cafepos.domain.order.CartStore
+import com.monjur.cafepos.domain.order.*
 import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.RefreshResult
@@ -41,6 +40,19 @@ class CatalogViewModelTest {
         override suspend fun refresh() = RefreshResult.REQUEST_FAILED
     }
 
+    private var writes = 0
+    private var failSale = false
+    private fun model(): CatalogViewModel {
+        val clock = BusinessClock { time }
+        val store = PaidSaleStore { cart, _, _, payment ->
+            writes++
+            if (failSale) throw java.io.IOException("Disk full")
+            carts.save(null)
+            Checkout(cart.id, payment.amountPoisha, listOf(payment), "receipt", UploadState.PENDING)
+        }
+        return CatalogViewModel(repo, carts, clock, CashCheckout(store, clock))
+    }
+
     @Before fun setup() = Dispatchers.setMain(dispatcher)
     @After fun reset() = Dispatchers.resetMain()
 
@@ -48,7 +60,7 @@ class CatalogViewModelTest {
     fun offlineCartSurvivesMissingTimeAndCanRecover() = runTest(dispatcher) {
         val known = time
         time = null
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         model.open("brownie")
         model.save()
@@ -69,7 +81,7 @@ class CatalogViewModelTest {
 
     @Test
     fun staleSelectionBlocksReviewUntilCorrected() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         model.open("latte")
         model.edit(ItemSelection("latte", "regular", mapOf("extra-shot" to 2)))
@@ -91,7 +103,7 @@ class CatalogViewModelTest {
 
     @Test
     fun matchingAdditionsMergeAndReviewRefreshesTime() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         repeat(2) {
             model.open("latte")
@@ -112,7 +124,7 @@ class CatalogViewModelTest {
 
     @Test
     fun restartRestoresLastEditCouponAndStableClientId() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         model.open("latte")
         model.edit(ItemSelection("latte", "regular", mapOf("oat" to 1)))
@@ -122,7 +134,7 @@ class CatalogViewModelTest {
         model.changeQuantity(0, 2)
         model.applyCoupon("DEVS10")
         runCurrent()
-        val restored = CatalogViewModel(repo, carts, BusinessClock { time })
+        val restored = model()
         runCurrent()
         val state = restored.status.value
         assertEquals(firstId, state.cartId)
@@ -136,7 +148,7 @@ class CatalogViewModelTest {
 
     @Test
     fun blockedReviewAndRetryOnStorageFailure() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         carts.fail = true
         model.open("brownie")
@@ -155,7 +167,7 @@ class CatalogViewModelTest {
 
     @Test
     fun differentConfigurationsStaySeparateUntilEditedToMatch() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         val regular = ItemSelection("latte", "regular", mapOf("extra-shot" to 1))
         val large = regular.copy(sizeId = "large")
@@ -182,9 +194,72 @@ class CatalogViewModelTest {
         val first = ItemSelection("latte", "large", mapOf("oat" to 1, "vanilla" to 1))
         val second = first.copy(optionQuantities = mapOf("vanilla" to 1, "oat" to 1, "almond" to 0))
         carts.saved = Cart("legacy", listOf(OrderLine(first, 2), OrderLine(second, 3)), "")
-        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        val model = model()
         runCurrent()
         assertEquals(OrderLine(first, 5), model.status.value.lines.single())
         assertEquals(5, model.status.value.quote!!.lines.single().priced.line.quantity)
+    }
+
+    @Test
+    fun cashRetryPreservesCartAndIgnoresRepeatedTaps() = runTest(dispatcher) {
+        val model = model()
+        runCurrent()
+        model.open("brownie")
+        model.save()
+        runCurrent()
+        model.review()
+        runCurrent()
+        model.enterCash("125.99")
+        model.confirmCash()
+        runCurrent()
+        assertEquals(0, writes)
+        model.enterCash("126")
+        failSale = true
+        model.confirmCash()
+        model.confirmCash()
+        model.dismissReview()
+        assertTrue(model.status.value.submitting)
+        assertNull(model.status.value.paid)
+        runCurrent()
+        assertEquals(1, writes)
+        assertNotNull(carts.saved)
+        assertNotNull(model.status.value.paymentError)
+        assertEquals("126", model.status.value.cashInput)
+        failSale = false
+        model.confirmCash()
+        model.confirmCash()
+        runCurrent()
+        assertEquals(2, writes)
+        assertEquals(0L, model.status.value.paid!!.tender.changePoisha)
+        assertTrue(model.status.value.lines.isEmpty())
+        assertNull(model.status.value.cartId)
+    }
+
+    @Test
+    fun changedPriceOrLostTimeStopsPayment() = runTest(dispatcher) {
+        val model = model()
+        runCurrent()
+        model.open("latte")
+        model.edit(ItemSelection("latte", "regular"))
+        model.save()
+        runCurrent()
+        model.review()
+        runCurrent()
+        val before = model.status.value.quote!!
+        model.enterCash("250")
+        time = BusinessTime(Instant.parse("2026-11-20T11:00:00Z").toEpochMilli())
+        model.confirmCash()
+        runCurrent()
+        assertEquals(before.payablePoisha, model.status.value.previousTotal)
+        assertEquals(23_100L, model.status.value.quote!!.payablePoisha)
+        assertEquals("", model.status.value.cashInput)
+        model.enterCash("250")
+        time = null
+        model.confirmCash()
+        runCurrent()
+        assertNull(model.status.value.quote)
+        assertFalse(model.status.value.reviewing)
+        assertNotNull(carts.saved)
+        assertEquals(0, writes)
     }
 }

@@ -95,6 +95,13 @@ class RoomOrderLedger(private val db: OrderDatabase) : OrderLedger, CartStore {
         cart: Cart, menu: Catalog, time: BusinessTime, payment: Attempt
     ): Checkout = db.withTransaction {
         require(payment.kind == PaymentKind.CASH && payment.state == AttemptState.APPROVED)
+        orderDao.order(cart.id)?.let { row ->
+            val existing = row.checkout()
+            check(existing.receipt != null && existing.attempts == listOf(payment)) {
+                "Order already has a different checkout."
+            }
+            return@withTransaction existing
+        }
         val checkout = begin(cart, menu, time)
         require(payment.amountPoisha == checkout.payablePoisha) { "Sale is not fully covered." }
         recordCash(cart.id, payment.id, payment.amountPoisha, time)

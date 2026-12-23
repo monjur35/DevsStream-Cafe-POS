@@ -6,6 +6,8 @@ import com.monjur.cafepos.data.order.OrderDatabase
 import com.monjur.cafepos.data.order.RoomOrderLedger
 import com.monjur.cafepos.domain.order.CartStore
 import com.monjur.cafepos.domain.order.OrderLedger
+import com.monjur.cafepos.domain.order.CashCheckout
+import com.monjur.cafepos.domain.time.BusinessClock
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,5 +26,6 @@ object OrderModule {
     fun ledger(db: OrderDatabase) = RoomOrderLedger(db)
 
     @Provides fun cartStore(ledger: RoomOrderLedger): CartStore = ledger
+    @Provides fun cashCheckout(ledger: OrderLedger, clock: BusinessClock) = CashCheckout(ledger, clock)
     @Provides fun orders(ledger: RoomOrderLedger): OrderLedger = ledger
 }
