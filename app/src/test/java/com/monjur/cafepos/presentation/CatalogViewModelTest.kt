@@ -1,6 +1,8 @@
 package com.monjur.cafepos.presentation
 
 import com.monjur.cafepos.data.api.CafeCatalog
+import com.monjur.cafepos.domain.order.Cart
+import com.monjur.cafepos.domain.order.CartStore
 import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.RefreshResult
@@ -21,6 +23,15 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogViewModelTest {
+    private val carts = object : CartStore {
+        var saved: Cart? = null
+        override suspend fun load() = saved
+        var fail = false
+        override suspend fun save(cart: Cart?) {
+            if (fail) throw java.io.IOException("Disk full")
+            saved = cart
+        }
+    }
     private val dispatcher = StandardTestDispatcher()
     private var menu = CafeCatalog.initial
     private var time: BusinessTime? = BusinessTime(Instant.parse("2026-11-20T09:30:00Z").toEpochMilli())
@@ -36,7 +47,7 @@ class CatalogViewModelTest {
     fun offlineCartSurvivesMissingTimeAndCanRecover() = runTest(dispatcher) {
         val known = time
         time = null
-        val model = CatalogViewModel(repo, BusinessClock { time })
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
         runCurrent()
         model.open("brownie")
         model.save()
@@ -57,7 +68,7 @@ class CatalogViewModelTest {
 
     @Test
     fun staleSelectionBlocksReviewUntilCorrected() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, BusinessClock { time })
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
         runCurrent()
         model.open("latte")
         model.edit(ItemSelection("latte", "regular", mapOf("extra-shot" to 2)))
@@ -79,7 +90,7 @@ class CatalogViewModelTest {
 
     @Test
     fun separateAdditionsRemainSeparateAndReviewRefreshesTime() = runTest(dispatcher) {
-        val model = CatalogViewModel(repo, BusinessClock { time })
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
         runCurrent()
         repeat(2) {
             model.open("latte")
@@ -95,5 +106,48 @@ class CatalogViewModelTest {
         assertTrue(model.status.value.reviewing)
         assertEquals(before.payablePoisha, model.status.value.previousTotal)
         assertEquals(46_200L, model.status.value.quote?.payablePoisha)
+    }
+
+    @Test
+    fun restartRestoresLastEditCouponAndStableClientId() = runTest(dispatcher) {
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        runCurrent()
+        model.open("latte")
+        model.edit(ItemSelection("latte", "regular", mapOf("oat" to 1)))
+        model.save()
+        val firstId = model.status.value.cartId
+        assertNotNull(firstId)
+        model.changeQuantity(0, 2)
+        model.applyCoupon("DEVS10")
+        runCurrent()
+        val restored = CatalogViewModel(repo, carts, BusinessClock { time })
+        runCurrent()
+        val state = restored.status.value
+        assertEquals(firstId, state.cartId)
+        assertEquals(2, state.lines.single().quantity)
+        assertEquals("DEVS10", state.coupon)
+        assertEquals(model.status.value.quote, state.quote)
+        restored.remove(0)
+        runCurrent()
+        assertNull(carts.load())
+    }
+
+    @Test
+    fun blockedReviewAndRetryOnStorageFailure() = runTest(dispatcher) {
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        runCurrent()
+        carts.fail = true
+        model.open("brownie")
+        model.save()
+        runCurrent()
+        model.review()
+        runCurrent()
+        assertNotNull(model.status.value.storageError)
+        assertFalse(model.status.value.reviewing)
+        carts.fail = false
+        model.refresh()
+        runCurrent()
+        assertNull(model.status.value.storageError)
+        assertEquals(model.status.value.cartId, carts.load()?.id)
     }
 }

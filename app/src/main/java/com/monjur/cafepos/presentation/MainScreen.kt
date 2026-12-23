@@ -39,7 +39,7 @@ fun MainScreen(status: ConnectionStatus, state: CashierState, viewModel: Catalog
             if (count > 0) Surface(tonalElevation = 3.dp) {
                 Button(
                     onClick = { if (orderOpen) viewModel.review() else orderOpen = true },
-                    enabled = !orderOpen || (total != null && !state.refreshing),
+                    enabled = !orderOpen || (total != null && !state.refreshing && !state.saving && state.storageError == null),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth().heightIn(min = 56.dp)
                 ) {
@@ -65,11 +65,13 @@ fun MainScreen(status: ConnectionStatus, state: CashierState, viewModel: Catalog
                         style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(onClick = viewModel::refresh, enabled = !state.refreshing) {
-                    Text(if (state.refreshing) "Refreshing…" else if (state.result == RefreshResult.UPDATED) "Refresh" else "Retry")
+                    Text(if (state.refreshing) "Refreshing…" else if (state.result == RefreshResult.UPDATED && state.storageError == null) "Refresh" else "Retry")
                 }
             }
+            state.storageError?.let { Notice(it) }
+            if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (menu == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 return@Column
             }
             val message = when (state.result) {

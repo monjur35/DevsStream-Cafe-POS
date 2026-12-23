@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.monjur.cafepos.data.api.CallBehavior
 import com.monjur.cafepos.data.api.FakeCatalogApi
+import com.monjur.cafepos.domain.order.Cart
+import com.monjur.cafepos.domain.order.CartStore
 import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.RefreshResult
 import com.monjur.cafepos.domain.time.BusinessClock
@@ -22,6 +24,11 @@ import org.junit.Rule
 import org.junit.Test
 
 class CashierTest {
+    private val carts = object : CartStore {
+        var saved: Cart? = null
+        override suspend fun load() = saved
+        override suspend fun save(cart: Cart?) { saved = cart }
+    }
     @get:Rule val ui = createComposeRule()
 
     private fun click(text: String) = ui.onNodeWithText(text).performClick()
@@ -36,7 +43,7 @@ class CashierTest {
             override suspend fun refresh() = RefreshResult.REQUEST_FAILED
         }
         ui.setContent {
-            val model = androidx.compose.runtime.remember { CatalogViewModel(repository, BusinessClock { time }) }
+            val model = androidx.compose.runtime.remember { CatalogViewModel(repository, carts, BusinessClock { time }) }
             val state by model.status.collectAsState()
             CafePOSTheme { MainScreen(ConnectionStatus.OFFLINE, state, model) }
         }
