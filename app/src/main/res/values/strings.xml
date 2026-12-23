@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Cafe POS</string>
+    <string name="network_checking">Checking connection…</string>
+    <string name="network_online">Online</string>
+    <string name="network_offline">Offline</string>
 </resources>
