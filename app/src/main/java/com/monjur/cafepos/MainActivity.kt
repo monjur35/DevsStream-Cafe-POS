@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
             CafePOSTheme {
                 val status by viewModel.connectionStatus.collectAsStateWithLifecycle()
                 val menu by catalog.status.collectAsStateWithLifecycle()
-                MainScreen(status, menu, catalog::refresh)
+                MainScreen(status, menu, catalog)
             }
         }
     }

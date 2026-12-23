@@ -15,6 +15,13 @@ The draft order payload keeps the catalog version, selected IDs, quantities and 
 The Room schema and final order JSON are still open.
 
 
+### C1 — Why store money in poisha, and how does VAT round?
+
+A Double stores 1,094.31 BDT as a nearby binary value. Small errors can put a percentage calculation on the wrong side of a rounding boundary. A Long stores the same amount exactly as 109,431 poisha.
+
+47.025 BDT × 100 = 4,702.5 poisha. That's exactly halfway between 4,702 and 4,703, so half-up rounding gives 4,703 poisha, or 47.03 BDT.
+Each percentage calculation rounds to the nearest poisha. Only the final payable rounds to whole BDT.
+
 
 
 ### C4 — The phone says 19 November and the café is offline. Which day gets the sale?
