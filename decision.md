@@ -26,7 +26,7 @@ If the Latte price changes while three sales are waiting to upload, each receipt
 
 ### D6 — What do we store?
 
-Room keeps an editable cart, orders, numbered lines, payment attempts and one receipt counter per Dhaka business date. Line positions keep identical drinks separate for rounding.
+Room keeps an editable cart, orders, numbered lines, payment attempts and one receipt counter per Dhaka business date. Matching products, sizes and modifier quantities share one cart line before pricing. Different configurations stay separate.
 The paid order, lines, payments and daily receipt allocation commit together. Unique IDs protect against duplicate orders, card references and receipts.
 The upload JSON carries the client ID, receipt, server timestamp, catalog version, line selections and prices, discounts by ID, totals and applied tenders. All money is integer poisha.
 The replaceable menu and time sample stay in the existing JSON cache. Sale history remains independent of that file.

@@ -62,7 +62,12 @@ class CashierTest {
         plus("Oat")
         plus("Extra shot")
         plus("Vanilla")
-        plus("quantity")
+        click("Add to order")
+        click("Latte")
+        ui.onNodeWithText("Large", substring = true).performClick()
+        plus("Vanilla")
+        plus("Oat")
+        plus("Extra shot")
         click("Add to order")
         for (product in listOf("Croissant", "Brownie")) {
             ui.onNodeWithText(product).performScrollTo().performClick()
@@ -70,6 +75,8 @@ class CashierTest {
             click("Add to order")
         }
         click("View order (6)")
+        ui.onAllNodesWithContentDescription("Increase Latte").assertCountEquals(1)
+        ui.onNodeWithText("820.00 BDT").assertExists()
         ui.onNode(hasSetTextAction()).performScrollTo().performTextInput("DEVS10")
         click("Apply")
         ui.onNodeWithText("Payable").performScrollTo()

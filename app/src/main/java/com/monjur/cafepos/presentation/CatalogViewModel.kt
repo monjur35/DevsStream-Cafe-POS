@@ -9,6 +9,7 @@ import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.RefreshResult
 import com.monjur.cafepos.domain.order.Cart
 import com.monjur.cafepos.domain.order.CartStore
+import com.monjur.cafepos.domain.order.mergeCartLines
 import com.monjur.cafepos.domain.pricing.OrderLine
 import com.monjur.cafepos.domain.pricing.PricedOrder
 import com.monjur.cafepos.domain.pricing.priceOrder
@@ -82,7 +83,7 @@ class CatalogViewModel @Inject constructor(
                 return@launch
             }
             if (saved != null) state.value =
-                current.copy(cartId = saved.id, lines = saved.lines, coupon = saved.coupon)
+                current.copy(cartId = saved.id, lines = saved.lines.mergeCartLines(), coupon = saved.coupon)
             publishMenu(catalog.current(), null)
             fetch()
         }
@@ -171,9 +172,8 @@ class CatalogViewModel @Inject constructor(
         draft.editor.tryAdd(menu) { selection ->
             val line = OrderLine(selection, draft.quantity)
             val lines = current.lines.toMutableList()
-            // Separate additions keep their own per-line rounding boundaries.
             if (draft.index == null) lines.add(line) else lines[draft.index] = line
-            persist(current.copy(lines = lines, draft = null))
+            persist(current.copy(lines = lines.mergeCartLines(), draft = null))
         }
     }
 

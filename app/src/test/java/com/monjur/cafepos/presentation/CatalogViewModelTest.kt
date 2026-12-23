@@ -6,6 +6,7 @@ import com.monjur.cafepos.domain.order.CartStore
 import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.RefreshResult
+import com.monjur.cafepos.domain.pricing.OrderLine
 import com.monjur.cafepos.domain.time.BusinessClock
 import com.monjur.cafepos.domain.time.BusinessTime
 import java.time.Instant
@@ -89,7 +90,7 @@ class CatalogViewModelTest {
     }
 
     @Test
-    fun separateAdditionsRemainSeparateAndReviewRefreshesTime() = runTest(dispatcher) {
+    fun matchingAdditionsMergeAndReviewRefreshesTime() = runTest(dispatcher) {
         val model = CatalogViewModel(repo, carts, BusinessClock { time })
         runCurrent()
         repeat(2) {
@@ -99,7 +100,8 @@ class CatalogViewModelTest {
         }
         runCurrent()
         val before = model.status.value.quote!!
-        assertEquals(2, before.lines.size)
+        assertEquals(2, before.lines.single().priced.line.quantity)
+        assertEquals(2, carts.load()!!.lines.single().quantity)
         time = BusinessTime(Instant.parse("2026-11-20T11:00:00Z").toEpochMilli())
         model.review()
         runCurrent()
@@ -149,5 +151,40 @@ class CatalogViewModelTest {
         runCurrent()
         assertNull(model.status.value.storageError)
         assertEquals(model.status.value.cartId, carts.load()?.id)
+    }
+
+    @Test
+    fun differentConfigurationsStaySeparateUntilEditedToMatch() = runTest(dispatcher) {
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        runCurrent()
+        val regular = ItemSelection("latte", "regular", mapOf("extra-shot" to 1))
+        val large = regular.copy(sizeId = "large")
+        val double = regular.copy(optionQuantities = mapOf("extra-shot" to 2))
+        for (item in listOf(regular, large, double)) {
+            model.open("latte")
+            model.edit(item)
+            model.save()
+        }
+        assertEquals(3, model.status.value.lines.size)
+        model.open("latte", 2)
+        model.edit(regular)
+        model.draftQuantity(3)
+        model.save()
+        runCurrent()
+        val lines = model.status.value.lines
+        assertEquals(listOf(regular, large), lines.map { it.selection })
+        assertEquals(listOf(4, 1), lines.map { it.quantity })
+        assertEquals(lines, carts.load()!!.lines)
+    }
+
+    @Test
+    fun restoresLegacyDuplicatesIgnoringOptionOrderAndZeroQuantities() = runTest(dispatcher) {
+        val first = ItemSelection("latte", "large", mapOf("oat" to 1, "vanilla" to 1))
+        val second = first.copy(optionQuantities = mapOf("vanilla" to 1, "oat" to 1, "almond" to 0))
+        carts.saved = Cart("legacy", listOf(OrderLine(first, 2), OrderLine(second, 3)), "")
+        val model = CatalogViewModel(repo, carts, BusinessClock { time })
+        runCurrent()
+        assertEquals(OrderLine(first, 5), model.status.value.lines.single())
+        assertEquals(5, model.status.value.quote!!.lines.single().priced.line.quantity)
     }
 }
