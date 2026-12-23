@@ -1,0 +1,139 @@
+package com.monjur.cafepos
+
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import com.monjur.cafepos.data.api.CallBehavior
+import com.monjur.cafepos.data.api.FakeCatalogApi
+import com.monjur.cafepos.data.api.OrderPayload
+import com.monjur.cafepos.data.order.OrderDatabase
+import com.monjur.cafepos.data.order.RoomOrderLedger
+import com.monjur.cafepos.domain.catalog.ItemSelection
+import com.monjur.cafepos.domain.order.*
+import com.monjur.cafepos.domain.pricing.OrderLine
+import com.monjur.cafepos.domain.time.BusinessTime
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+class OrderDatabaseTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val name = "test-${UUID.randomUUID()}.db"
+    private lateinit var db: OrderDatabase
+    private lateinit var ledger: RoomOrderLedger
+    private val time = BusinessTime(Instant.parse("2026-11-19T17:59:59Z").toEpochMilli())
+    private val api = FakeCatalogApi({ time.epochMillis }) { CallBehavior(0, false) }
+    private fun cart(id: String) = Cart(id, listOf(OrderLine(ItemSelection("latte", "regular"), 1)), "")
+    private suspend fun begin(id: String) = ledger.begin(cart(id), api.getCatalog().catalog, time)
+
+    @Before fun open() {
+        db = Room.databaseBuilder(context, OrderDatabase::class.java, name).build()
+        ledger = RoomOrderLedger(db)
+    }
+
+    @After fun cleanup() {
+        db.close()
+        context.deleteDatabase(name)
+    }
+
+    private fun reopen() { db.close(); open() }
+
+    @Test fun recoverAndResolveExactlyOnce() = runBlocking {
+        ledger.save(cart("a"))
+        reopen()
+        assertEquals(cart("a"), ledger.load())
+        val checkout = begin("a")
+        assertNull(ledger.load())
+        ledger.reserveCard("a", 10_000, "ref")
+        reopen()
+        val recovered = ledger.unfinished().single()
+        assertEquals(CheckoutState.AWAITING_CARD, recovered.state)
+        assertEquals("ref", recovered.unresolved?.id)
+        assertTrue(runCatching { ledger.reserveCard("a", 10_000, "other") }.isFailure)
+        assertTrue(runCatching { ledger.recordCash("a", "cash", 100, time) }.isFailure)
+        val partial = ledger.resolveCard("a", "ref", AttemptState.APPROVED, time, "auth")
+        assertEquals(CheckoutState.PARTIAL, partial.state)
+        assertEquals(checkout.payablePoisha - 10_000, partial.remainingPoisha)
+        val paid = ledger.recordCash("a", "cash", partial.remainingPoisha, time)
+        assertEquals(UploadState.PENDING, paid.upload)
+        assertEquals(CheckoutState.PAID, paid.state)
+        assertEquals(paid, ledger.resolveCard("a", "ref", AttemptState.APPROVED, time))
+        assertEquals(paid, ledger.recordCash("a", "cash", partial.remainingPoisha, time))
+        reopen()
+        assertEquals(paid, ledger.find("a"))
+        assertTrue(ledger.unfinished().isEmpty())
+        api.switchToVersionTwo()
+        assertEquals(24_000L, api.getCatalog().catalog.products.getValue("latte").basePoisha)
+        val payload = ledger.payload("a")
+        assertEquals(22_000L, payload.lines.single().unitPricePoisha)
+        assertEquals(2, payload.payments.size)
+        assertEquals(payload, Json.decodeFromString<OrderPayload>(Json.encodeToString(payload)))
+    }
+
+    @Test fun duplicateIdsAndDeclinedCard() = runBlocking {
+        begin("a")
+        assertTrue(runCatching { begin("a") }.isFailure)
+        ledger.reserveCard("a", 100, "ref")
+        val result = ledger.resolveCard("a", "ref", AttemptState.DECLINED, time)
+        assertEquals(CheckoutState.OPEN, result.state)
+        assertEquals(result.payablePoisha, result.remainingPoisha)
+        begin("b")
+        assertTrue(runCatching { ledger.reserveCard("b", 100, "ref") }.isFailure)
+        assertTrue(ledger.find("b")!!.attempts.isEmpty())
+    }
+
+    @Test fun concurrentReceiptsAndMidnight() = runBlocking {
+        val numbers = (1..12).map { n ->
+            async(Dispatchers.IO) {
+                val order = begin("o$n")
+                ledger.recordCash(order.id, "p$n", order.payablePoisha, time).receipt
+            }
+        }.awaitAll()
+        assertEquals((1..12).map { "T1-20261119-${it.toString().padStart(4, '0')}" }.toSet(), numbers.toSet())
+        reopen()
+        val next = begin("next")
+        val midnight = BusinessTime(time.epochMillis + 1_000)
+        assertEquals("T1-20261120-0001", ledger.recordCash(next.id, "after", next.payablePoisha, midnight).receipt)
+        val earlier = begin("earlier")
+        assertEquals("T1-20261119-0013", ledger.recordCash(earlier.id, "before", earlier.payablePoisha, time).receipt)
+    }
+
+    @Test fun abortAtReceiptAssignmentRollsBackPaymentAndCounter() = runBlocking {
+        val original = begin("abort")
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER stop_sale BEFORE UPDATE OF receipt ON orders BEGIN SELECT RAISE(ABORT, 'test rollback'); END"
+        )
+        assertTrue(runCatching { ledger.recordCash("abort", "payment", original.payablePoisha, time) }.isFailure)
+        reopen()
+        assertEquals(original, ledger.find("abort"))
+        assertNull(db.receiptCounters().last("20261119"))
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER stop_sale")
+        val paid = ledger.recordCash("abort", "payment", original.payablePoisha, time)
+        assertEquals("T1-20261119-0001", paid.receipt)
+    }
+
+    @Test fun directSaleIsAtomicIncludingDraftRemovalAndLines() = runBlocking {
+        val draft = cart("direct")
+        val menu = api.getCatalog().catalog
+        ledger.save(draft)
+        val payment = Attempt("cash", PaymentKind.CASH, 23_100L, AttemptState.APPROVED)
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER reject_payment BEFORE INSERT ON payments BEGIN SELECT RAISE(ABORT, 'failure'); END"
+        )
+        assertTrue(runCatching { ledger.savePaidSale(draft, menu, time, payment) }.isFailure)
+        reopen()
+        assertEquals(draft, ledger.load())
+        assertNull(ledger.find(draft.id))
+        assertTrue(db.orderLines().lines(draft.id).isEmpty())
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER reject_payment")
+        val paid = ledger.savePaidSale(draft, menu, time, payment)
+        assertEquals("T1-20261119-0001", paid.receipt)
+        assertNull(ledger.load())
+        assertEquals(1, db.orderLines().lines(draft.id).size)
+        assertEquals(1, paid.attempts.size)
+    }
+}

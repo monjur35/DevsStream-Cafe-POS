@@ -1,5 +1,6 @@
 package com.monjur.cafepos.data.api
 
+@kotlinx.serialization.Serializable
 data class OrderPayload(
     val clientOrderId: String,
     val receiptNumber: String,
@@ -14,6 +15,7 @@ data class OrderPayload(
     val payments: List<PaymentPayload>
 )
 
+@kotlinx.serialization.Serializable
 data class LinePayload(
     val productId: String,
     val sizeId: String?,
@@ -22,6 +24,7 @@ data class LinePayload(
     val unitPricePoisha: Long
 )
 
+@kotlinx.serialization.Serializable
 data class PaymentPayload(
     val tender: Tender,
     val appliedPoisha: Long,

@@ -47,6 +47,7 @@ data class OptionRule(
 )
 
 // Size IDs are local to a product. Option IDs are unique across groups.
+@Serializable
 data class ItemSelection(
     val productId: String,
     val sizeId: String? = null,

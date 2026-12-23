@@ -7,12 +7,29 @@ After an app restart, the saved sample is usable if the boot count still matches
 The menu stays available without a sample. Automatic time setup still needs a solution on API 24–32.
 
 
-### D6 — What do we store? (Partial)
+### D2 — What can the cashier do at each stage?
 
-The menu is small and refreshes as a whole, so a single JSON file keeps the catalog version, products, rules, promotions and optional server time sample together.
-Products refer to shared modifier groups by ID. That lets both coffees use the same milk options without duplicating prices or limits.
-The draft order payload keeps the catalog version, selected IDs, quantities and original unit prices in poisha. A later menu change shouldn't change what the customer paid.
-The Room schema and final order JSON are still open.
+The cashier can edit a draft. Starting checkout locks the quote. A partial payment leaves the balance due, and an unresolved card attempt blocks further payment until its status is known.
+A decline releases the unpaid balance. Once the full amount is recorded, the cashier gets a receipt and the sale stays paid even when offline.
+Upload starts as PENDING. Acknowledgement changes it to SYNCED. After five failures the cashier can retry a FAILED upload without taking payment again.
+
+### D3 — When are the order ID and card reference saved?
+
+The first saved cart gets a client order ID that survives restarts and upload retries. Each new card attempt gets a separate reference.
+Before calling the terminal, commit the order, its lines, the intended card amount and the reference to Room. After a crash, look up that reference before doing anything else.
+An unanswered lookup leaves the attempt unresolved. Room cannot prove whether the terminal took the money.
+
+### D5 — Which prices survive a menu update?
+
+Editable carts use the latest menu and are priced again at review. Checkout freezes the catalog version, names, choices, unit prices, discounts, VAT and payable.
+If the Latte price changes while three sales are waiting to upload, each receipt and upload uses its saved sale figures. Only new quotes use the new price.
+
+### D6 — What do we store?
+
+Room keeps an editable cart, orders, numbered lines, payment attempts and one receipt counter per Dhaka business date. Line positions keep identical drinks separate for rounding.
+The paid order, lines, payments and daily receipt allocation commit together. Unique IDs protect against duplicate orders, card references and receipts.
+The upload JSON carries the client ID, receipt, server timestamp, catalog version, line selections and prices, discounts by ID, totals and applied tenders. All money is integer poisha.
+The replaceable menu and time sample stay in the existing JSON cache. Sale history remains independent of that file.
 
 
 ### C1 — Why store money in poisha, and how does VAT round?
@@ -29,4 +46,4 @@ Each percentage calculation rounds to the nearest poisha. Only the final payable
 The phone's date alone can't tell us. The sale belongs to the date in Dhaka at the estimated server time.
 For example, if the last server reading was 23:58 on 19 November and five minutes have passed, it's 00:03 on 20 November in Dhaka. The sale belongs to 20 November, even if the phone still shows the 19th.
 
-Without a valid time sample, the app can't reliably assign a business day. How checkout handles that case is still undecided.
+Without a valid time sample the cashier can edit the cart, but checkout waits for a reliable business date.

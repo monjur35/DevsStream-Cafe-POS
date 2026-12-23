@@ -41,7 +41,13 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.serialization.json)
     implementation(libs.hilt.android)

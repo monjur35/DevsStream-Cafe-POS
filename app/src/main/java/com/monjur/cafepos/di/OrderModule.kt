@@ -1,0 +1,28 @@
+package com.monjur.cafepos.di
+
+import android.content.Context
+import androidx.room.Room
+import com.monjur.cafepos.data.order.OrderDatabase
+import com.monjur.cafepos.data.order.RoomOrderLedger
+import com.monjur.cafepos.domain.order.CartStore
+import com.monjur.cafepos.domain.order.OrderLedger
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object OrderModule {
+    @Provides @Singleton
+    fun database(@ApplicationContext context: Context): OrderDatabase =
+        Room.databaseBuilder(context, OrderDatabase::class.java, "orders.db").build()
+
+    @Provides @Singleton
+    fun ledger(db: OrderDatabase) = RoomOrderLedger(db)
+
+    @Provides fun cartStore(ledger: RoomOrderLedger): CartStore = ledger
+    @Provides fun orders(ledger: RoomOrderLedger): OrderLedger = ledger
+}

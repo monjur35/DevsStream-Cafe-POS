@@ -4,6 +4,7 @@ import com.monjur.cafepos.domain.catalog.Catalog
 import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.validate
 
+@kotlinx.serialization.Serializable
 data class OrderLine(val selection: ItemSelection, val quantity: Int) {
     init {
         require(quantity > 0) { "Line quantity must be positive." }
