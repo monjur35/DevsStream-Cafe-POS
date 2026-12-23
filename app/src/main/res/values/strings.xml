@@ -3,4 +3,11 @@
     <string name="network_checking">Checking connection…</string>
     <string name="network_online">Online</string>
     <string name="network_offline">Offline</string>
+    <string name="catalog_version">Menu version %1$d</string>
+    <string name="time_unavailable">Server time unavailable</string>
+    <string name="refresh_failed">Refresh failed. Using the local menu.</string>
+    <string name="invalid_menu">Invalid server response. Keeping the local menu.</string>
+    <string name="storage_failed">Could not save the new menu.</string>
+    <string name="refreshing">Refreshing…</string>
+    <string name="refresh">Refresh menu</string>
 </resources>
