@@ -1,6 +1,13 @@
 package com.monjur.cafepos
 
 import android.content.pm.ActivityInfo
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import com.devsstream.terminal.LegacyCardTerminal
+import com.monjur.cafepos.data.order.OrderDatabase
+import com.monjur.cafepos.data.order.RoomOrderLedger
+import com.monjur.cafepos.platform.LegacyTerminalAdapter
+import org.junit.After
 import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -23,33 +30,39 @@ import org.junit.Rule
 import org.junit.Test
 
 class CashierTest {
-    private val carts = object : CartStore {
-        var saved: Cart? = null
-        override suspend fun load() = saved
-        override suspend fun save(cart: Cart?) { saved = cart }
-    }
+    private val db = Room.inMemoryDatabaseBuilder(
+        InstrumentationRegistry.getInstrumentation().targetContext, OrderDatabase::class.java
+    ).build()
+    private val ledger = RoomOrderLedger(db)
+    @After fun close() = db.close()
+
     @get:Rule val ui = createComposeRule()
 
     private fun click(text: String) = ui.onNodeWithText(text).performClick()
     private fun plus(label: String) = ui.onNodeWithContentDescription("Increase $label").performClick()
 
-    @Test
-    fun correctInvalidLatteThenReviewAtHappyHourBoundary() {
-        var time = BusinessTime(Instant.parse("2026-11-20T09:30:00Z").toEpochMilli())
+    private var time = BusinessTime(Instant.parse("2026-11-20T09:30:00Z").toEpochMilli())
+    private fun awaitText(text: String) {
+        ui.waitUntil(10000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun prepareCart() {
         val api = FakeCatalogApi({ time.epochMillis }) { CallBehavior(0, false) }
         val repository = object : CatalogRepository {
             override suspend fun current() = api.getCatalog().catalog
             override suspend fun refresh() = RefreshResult.REQUEST_FAILED
         }
-        val store = PaidSaleStore { cart, _, _, payment ->
-            Checkout(cart.id, payment.amountPoisha, listOf(payment), "T1-20261120-0001", UploadState.PENDING)
-        }
         val clock = BusinessClock { time }
+        val card = CardPayment(ledger, LegacyTerminalAdapter(LegacyCardTerminal()), clock)
+        val payments = CheckoutPayments(ledger, card, clock)
         ui.setContent {
-            val model = androidx.compose.runtime.remember { CatalogViewModel(repository, carts, clock, CashCheckout(store, clock)) }
+            val model = androidx.compose.runtime.remember {
+                CatalogViewModel(repository, ledger, clock, CashCheckout(ledger, clock), payments)
+            }
             val state by model.status.collectAsState()
             CafePOSTheme { MainScreen(ConnectionStatus.OFFLINE, state, model) }
         }
+        awaitText("Latte")
         click("Latte")
         ui.onNodeWithText("Large", substring = true).performClick()
         plus("Almond")
@@ -85,6 +98,42 @@ class CashierTest {
         ui.onNodeWithText("Payable").performScrollTo()
         ui.onNodeWithText("52.11 BDT").assertExists()
         ui.onAllNodesWithText("1,094.00 BDT").assertCountEquals(2)
+        ui.waitUntil(5000) {
+            ui.onAllNodes(hasText("Review total") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun tc10CardThenCash() {
+        prepareCart()
+        click("Review total")
+        click("Split")
+        val input = ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        input.performTextInput("1094")
+        ui.onNodeWithText("Charge card").assertIsNotEnabled()
+        input.performTextReplacement("600")
+        click("Charge card")
+        awaitText("Card paid  600.00 BDT")
+        input.performTextInput("500")
+        ui.onNodeWithText("Change  6.00 BDT").assertExists()
+        click("Confirm cash")
+        awaitText("Done")
+        ui.onNodeWithText("Cash  494.00 BDT").assertExists()
+        ui.onNodeWithText("Card  600.00 BDT").assertExists()
+        ui.onNodeWithText("Paid  1,094.00 BDT").assertExists()
+        ui.onNodeWithText("Change  6.00 BDT").assertExists()
+    }
+
+    @Test fun fullCard() {
+        prepareCart()
+        click("Review total")
+        click("Card")
+        click("Charge card")
+        awaitText("Done")
+        ui.onNodeWithText("Card  1,094.00 BDT").assertExists()
+    }
+
+    @Test fun correctInvalidLatteThenReviewAtHappyHourBoundary() {
+        prepareCart()
         ui.runOnIdle { time = BusinessTime(Instant.parse("2026-11-20T11:00:00Z").toEpochMilli()) }
         click("Review total")
         ui.onNodeWithText("Total changed").assertExists()
@@ -97,11 +146,11 @@ class CashierTest {
         cash.performTextReplacement("1200")
         ui.onNodeWithText("Change  24.00 BDT").assertExists()
         click("Confirm cash")
-        ui.onNodeWithText("Done").assertExists()
+        awaitText("Done")
         ui.onNodeWithText("Paid  1,176.00 BDT").assertExists()
         ui.onNodeWithText("Change  24.00 BDT").assertExists()
         click("New order")
-        ui.onNodeWithText("Latte").assertExists()
+        awaitText("Latte")
     }
 }
 

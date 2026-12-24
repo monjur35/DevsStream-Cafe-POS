@@ -88,7 +88,10 @@ fun MainScreen(status: ConnectionStatus, state: CashierState, viewModel: Catalog
     }
     if (menu != null) state.draft?.let { ItemDialog(menu, it, viewModel) }
     if (state.reviewing) {
-        CashCheckoutDialog(state, viewModel::enterCash, viewModel::confirmCash, viewModel::dismissReview)
+        CheckoutDialog(
+            state, viewModel.checkout::select, viewModel::enterAmount,
+            viewModel.checkout::confirm, viewModel::dismissReview, viewModel::refreshPaymentTime
+        )
     }
     state.paid?.let { paid ->
         ReceiptDialog(paid) {

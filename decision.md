@@ -22,6 +22,14 @@ The first saved cart gets a client order ID that survives restarts and upload re
 Before calling the terminal, commit the order, its lines, the intended card amount and the reference to Room. After a crash, look up that reference before doing anything else.
 An unanswered lookup leaves the attempt unresolved. Room cannot prove whether the terminal took the money.
 
+### D4 — Which payment comes first, and what if the card is declined?
+
+I take the card first. For a 1,094 BDT bill I charge 600 BDT to the card, then collect the remaining 494 BDT. If the customer hands over 500 BDT, I return 6 BDT and record 494 BDT in cash.
+
+Before confirmation the cashier can go back to the cart. Once checkout starts, prices stay locked. A decline leaves earlier approved payments in place. If cash was already recorded, it still counts toward the bill. If the cashier is holding unrecorded cash, they should return it or count it once when confirming cash. The cashier can collect the outstanding amount in cash or start a new card attempt after a confirmed decline.
+
+Closing the screen cannot cancel a debit. While the result is uncertain, the cashier can only check the saved reference. If the terminal cannot confirm it, the cashier must reconcile it with the payment provider before proceeding. No automatic refund or replacement charge is attempted.
+
 ### D5 — Which prices survive a menu update?
 
 Editable carts use the latest menu and are priced again at review. Checkout freezes the catalog version, names, choices, unit prices, discounts, VAT and payable.
@@ -43,6 +51,15 @@ A Double stores 1,094.31 BDT as a nearby binary value. Small errors can put a pe
 Each percentage calculation rounds to the nearest poisha. Only the final payable rounds to whole BDT.
 
 
+
+### C2 — What if the terminal callback is unreliable?
+
+1. **Once.** The first answer ends the wait. An approval counts toward the bill. A decline leaves the same amount due and the cashier can choose another tender.
+2. **Twice.** Both callbacks refer to one attempt. Only the first answer reaches checkout, so a second approval cannot add another payment or print another receipt.
+3. **Never.** After 15 seconds I check the saved reference with queryStatus. For 1,077 BDT the terminal has already taken the money, so the lookup confirms the payment. If the terminal has no record or the lookup fails, I leave the attempt unresolved and block further payments.
+4. **After cancellation.** The late callback has no waiting cashier screen to update. Cancelling the wait cannot reverse a debit. The saved reference lets us check the outcome later, even if the screen closed before Room recorded the answer.
+
+Calling charge again can take the money twice, even with the same reference. Only the status check is safe to repeat. A fresh simulated terminal loses its in-memory records, so NOT_FOUND after a restart still needs reconciliation.
 
 ### C4 — The phone says 19 November and the café is offline. Which day gets the sale?
 

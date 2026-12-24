@@ -8,8 +8,10 @@ import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.RefreshResult
 import com.monjur.cafepos.domain.order.Cart
+import com.monjur.cafepos.domain.order.Checkout
+import com.monjur.cafepos.domain.order.CheckoutPayments
 import com.monjur.cafepos.domain.order.CashCheckout
-import com.monjur.cafepos.domain.order.CashResult
+import com.monjur.cafepos.domain.order.SplitTender
 import com.monjur.cafepos.domain.order.CashTender
 import com.monjur.cafepos.domain.order.CartStore
 import com.monjur.cafepos.domain.order.mergeCartLines
@@ -45,12 +47,22 @@ data class CashierState(
     val checking: Boolean = false,
     val reviewing: Boolean = false,
     val previousTotal: Long? = null,
-    val cashInput: String = "",
+    val amountInput: String = "",
     val submitting: Boolean = false,
     val paymentError: String? = null,
-    val paid: CashResult.Paid? = null
+    val method: PaymentMethod = PaymentMethod.CASH,
+    val locked: Checkout? = null,
+    val reloadOnly: Boolean = false,
+    val paid: SaleReceipt? = null
 ) {
-    val tender get() = quote?.let { CashTender.parse(cashInput, it.payablePoisha) }
+    val due get() = locked?.remainingPoisha ?: quote?.payablePoisha
+    val tender get() = due?.let { CashTender.parse(amountInput, it) }
+    val split get() = due?.let { SplitTender.parse(amountInput, it) }
+    val cardAmount get() = when (method) {
+        PaymentMethod.CARD -> due
+        PaymentMethod.SPLIT -> split?.cardPoisha
+        PaymentMethod.CASH -> null
+    }
 }
 
 data class Draft(
@@ -64,12 +76,17 @@ class CatalogViewModel @Inject constructor(
     private val catalog: CatalogRepository,
     private val carts: CartStore,
     private val clock: BusinessClock,
-    private val cashCheckout: CashCheckout
+    cashCheckout: CashCheckout,
+    private val payments: CheckoutPayments
 ) : ViewModel() {
     private val state = MutableStateFlow(CashierState())
     val status = state.asStateFlow()
     private val current get() = state.value
     private var pricingJob: Job? = null
+
+    val checkout = CheckoutController(state, viewModelScope, payments, cashCheckout) {
+        reprice(current.copy(submitting = false, amountInput = "", paymentError = null), true)
+    }
 
     private val writes = Mutex()
     private var revision = 0L
@@ -82,7 +99,11 @@ class CatalogViewModel @Inject constructor(
         state.value = current.copy(storageError = null)
         viewModelScope.launch {
             val saved = try {
-                carts.load()
+                val pending = payments.pending()
+                if (pending != null) {
+                    state.value = current.copy(locked = pending, reviewing = true, cartId = pending.id)
+                    null
+                } else carts.load()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -96,6 +117,7 @@ class CatalogViewModel @Inject constructor(
                 current.copy(cartId = saved.id, lines = saved.lines.mergeCartLines(), coupon = saved.coupon)
             publishMenu(catalog.current(), null)
             fetch()
+            if (current.locked?.unresolved != null) checkout.confirm()
         }
     }
 
@@ -117,6 +139,10 @@ class CatalogViewModel @Inject constructor(
     }
 
     private fun publishMenu(menu: Catalog, result: RefreshResult?) {
+        if (current.locked != null) {
+            state.value = current.copy(menu = menu, result = result, refreshing = result == null)
+            return
+        }
         val draft = current.draft?.let {
             it.copy(editor = ItemEditorState(it.editor.selection, menu))
         }
@@ -216,54 +242,28 @@ class CatalogViewModel @Inject constructor(
     }
 
     fun dismissReview() {
-        if (current.submitting) return
+        if (current.submitting || current.locked != null || current.reloadOnly) return
         state.value = current.copy(
-            reviewing = false, previousTotal = null, cashInput = "", paymentError = null
+            reviewing = false, previousTotal = null, amountInput = "", paymentError = null, method = PaymentMethod.CASH
         )
     }
 
-    fun enterCash(value: String) {
-        if (current.reviewing && !current.submitting) {
-            state.value = current.copy(cashInput = value, paymentError = null)
-        }
+    fun refreshPaymentTime() {
+        if (current.locked == null || current.submitting || current.refreshing) return
+        state.value = current.copy(refreshing = true)
+        viewModelScope.launch { fetch() }
     }
 
-    fun confirmCash() {
-        val snapshot = current
-        if (!snapshot.reviewing || snapshot.submitting) return
-        val menu = snapshot.menu ?: return
-        val tender = snapshot.tender ?: return
-        if (tender.shortfallPoisha > 0) return
-        val cart = Cart(snapshot.cartId ?: return, snapshot.lines, snapshot.coupon)
-        state.value = snapshot.copy(submitting = true, paymentError = null)
-        viewModelScope.launch {
-            val result = try {
-                cashCheckout(cart, menu, tender)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                state.value = snapshot.copy(paymentError = "Could not save sale. Retry confirmation.")
-                return@launch
-            }
-            state.value = when (result) {
-                CashResult.TimeUnavailable -> snapshot.copy(
-                    reviewing = false, time = null, quote = null, cashInput = "",
-                    previousTotal = null, paymentError = null
-                )
-                is CashResult.TotalChanged -> snapshot.copy(
-                    time = result.quote.serverTime, quote = result.quote,
-                    previousTotal = tender.duePoisha, cashInput = "", paymentError = null
-                )
-                is CashResult.Paid -> CashierState(
-                    menu = menu, refreshing = false, result = snapshot.result,
-                    time = snapshot.time, paid = result
-                )
-            }
+    fun enterAmount(value: String) {
+        if (current.reviewing && !current.submitting) {
+            state.value = current.copy(amountInput = value, paymentError = null)
         }
     }
 
     fun newOrder() {
-        if (current.paid != null) state.value = current.copy(paid = null)
+        if (current.paid == null) return
+        state.value = CashierState()
+        restore()
     }
 
     private fun reprice(next: CashierState, review: Boolean = false) {

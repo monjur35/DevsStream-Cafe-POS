@@ -91,6 +91,13 @@ class RoomOrderLedger(private val db: OrderDatabase) : OrderLedger, CartStore {
         }
     }
 
+    override suspend fun beginCard(
+        cart: Cart, menu: Catalog, time: BusinessTime, amount: Long
+    ): Checkout = db.withTransaction {
+        begin(cart, menu, time)
+        reserveCard(cart.id, amount)
+    }
+
     override suspend fun savePaidSale(
         cart: Cart, menu: Catalog, time: BusinessTime, payment: Attempt
     ): Checkout = db.withTransaction {

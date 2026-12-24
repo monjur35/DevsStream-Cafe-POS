@@ -43,6 +43,10 @@ data class Checkout(
 ) {
     val remainingPoisha = attempts.filter { it.state == AttemptState.APPROVED }
         .fold(payablePoisha) { balance, payment -> Math.subtractExact(balance, payment.amountPoisha) }
+    fun approvedPoisha(kind: PaymentKind) = attempts
+        .filter { it.kind == kind && it.state == AttemptState.APPROVED }
+        .sumOf { it.amountPoisha }
+
     val unresolved = attempts.singleOrNull { it.state == AttemptState.UNRESOLVED }
     val state = when {
         receipt != null -> CheckoutState.PAID
@@ -64,6 +68,7 @@ fun interface PaidSaleStore {
 
 interface OrderLedger : PaidSaleStore {
     suspend fun begin(cart: Cart, menu: Catalog, quoteTime: BusinessTime): Checkout
+    suspend fun beginCard(cart: Cart, menu: Catalog, time: BusinessTime, amount: Long): Checkout
     suspend fun find(id: String): Checkout?
     suspend fun unfinished(): List<Checkout>
     suspend fun reserveCard(id: String, amountPoisha: Long, reference: String = UUID.randomUUID().toString()): Checkout
