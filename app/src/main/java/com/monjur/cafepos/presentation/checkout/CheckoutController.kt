@@ -1,6 +1,10 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.checkout
 
 import com.monjur.cafepos.domain.order.*
+import com.monjur.cafepos.presentation.catalog.state.CashierState
+import com.monjur.cafepos.presentation.checkout.state.PaymentMethod
+import com.monjur.cafepos.presentation.checkout.state.SaleReceipt
+import com.monjur.cafepos.presentation.checkout.state.receiptDetails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

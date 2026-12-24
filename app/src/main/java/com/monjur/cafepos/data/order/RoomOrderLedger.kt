@@ -54,7 +54,9 @@ class RoomOrderLedger(private val db: OrderDatabase) : OrderLedger, CartStore {
         val discounts = buildMap {
             put(quote.cheapestFreeId, quote.cheapestFreePoisha)
             put(quote.happyHourId, quote.happyHourPoisha)
-            quote.discount.appliedId?.let { put(it, quote.discount.amountPoisha) }
+            quote.discount.appliedId?.let {
+                put(it, quote.discount.amountPoisha)
+            }
         }
         val order = OrderRow(
             clientId = cart.id, catalogVersion = menu.version, quotedAt = quoteTime.epochMillis,

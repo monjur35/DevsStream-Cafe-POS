@@ -1,13 +1,7 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.main
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,14 +13,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.monjur.cafepos.R
-import com.monjur.cafepos.domain.catalog.Catalog
 import com.monjur.cafepos.domain.catalog.RefreshResult
+import com.monjur.cafepos.presentation.cart.OrderPanel
+import com.monjur.cafepos.presentation.catalog.CatalogViewModel
+import com.monjur.cafepos.presentation.catalog.ItemDialog
+import com.monjur.cafepos.presentation.catalog.MenuGrid
+import com.monjur.cafepos.presentation.catalog.state.CashierState
+import com.monjur.cafepos.presentation.checkout.CheckoutDialog
+import com.monjur.cafepos.presentation.checkout.ReceiptDialog
+import com.monjur.cafepos.presentation.common.components.Notice
+import com.monjur.cafepos.presentation.common.formatter.formatBdt
 
 @Composable
 fun MainScreen(
     status: ConnectionStatus,
     state: CashierState,
     viewModel: CatalogViewModel,
+    onSales: (() -> Unit)? = null,
     uploads: @Composable () -> Unit = {}
 ) {
     var orderOpen by rememberSaveable { mutableStateOf(false) }
@@ -69,6 +72,9 @@ fun MainScreen(
                     Text(listOfNotNull(connection, menu?.let { "Menu v${it.version}" }).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall)
                 }
+                if (!orderOpen && onSales != null) {
+                    TextButton(onClick = onSales) { Text("Sales") }
+                }
                 TextButton(onClick = viewModel::refresh, enabled = !state.refreshing) {
                     Text(if (state.refreshing) "Refreshing…" else if (state.result == RefreshResult.UPDATED && state.storageError == null) "Refresh" else "Retry")
                 }
@@ -103,49 +109,6 @@ fun MainScreen(
         ReceiptDialog(paid) {
             orderOpen = false
             viewModel.newOrder()
-        }
-    }
-}
-
-@Composable
-internal fun Notice(message: String) {
-    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(vertical = 4.dp))
-}
-
-@Composable
-private fun MenuGrid(menu: Catalog, open: (String) -> Unit) {
-    var filter by rememberSaveable(menu.version) { mutableStateOf<String?>(null) }
-    val categories = menu.products.values.map { it.categoryId }.distinct()
-    val active = filter?.takeIf { it in categories }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (category in listOf(null) + categories) {
-            FilterChip(selected = category == active, onClick = { filter = category },
-                label = { Text(category?.lowercase()?.replaceFirstChar { it.titlecase() } ?: "All") })
-        }
-    }
-    val products = menu.products.entries.filter { active == null || it.value.categoryId == active }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(152.dp),
-        contentPadding = PaddingValues(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(products, key = { it.key }) { (id, product) ->
-            OutlinedCard(onClick = { open(id) }, shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().heightIn(min = 124.dp).padding(14.dp)) {
-                    Text(product.categoryId, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    Text(product.name, style = MaterialTheme.typography.titleMedium, minLines = 2,
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatBdt(product.basePoisha), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                        Text("+", Modifier.background(MaterialTheme.colorScheme.primaryContainer,
-                            RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-            }
         }
     }
 }

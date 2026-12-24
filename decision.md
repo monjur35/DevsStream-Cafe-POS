@@ -49,6 +49,14 @@ The upload JSON carries the client ID, receipt, server timestamp, catalog versio
 The replaceable menu and time sample stay in the existing JSON cache. Sale history remains independent of that file.
 
 
+#### Which orders count toward daily sales?
+
+I use the Dhaka date saved when the receipt is issued. A split order counts once, even if its first payment was yesterday. Only approved amounts count toward cash and card. Change goes back to the customer. Both PENDING and FAILED receipts count as unsynced until the server acknowledges them.
+
+I group sizes and extras under the product ID and count every unit handed over, including free bakery items. A tie goes to the first product ID in ascending order. If the product has several saved names that day, I display the alphabetically first saved name.
+
+Appendix B runs in its own in-memory Room database using catalog version 1. Opening it again reuses the same six orders. They stay pending because the sample database has no upload worker. They never affect live sales, receipts or the terminal.
+
 ### C1 — Why store money in poisha, and how does VAT round?
 
 A Double stores 1,094.31 BDT as a nearby binary value. Small errors can put a percentage calculation on the wrong side of a rounding boundary. A Long stores the same amount exactly as 109,431 poisha.

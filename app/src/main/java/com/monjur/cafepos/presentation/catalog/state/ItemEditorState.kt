@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.catalog.state
 
 import com.monjur.cafepos.domain.catalog.Catalog
 import com.monjur.cafepos.domain.catalog.ItemSelection

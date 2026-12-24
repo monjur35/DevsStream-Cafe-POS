@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.sync
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import com.monjur.cafepos.domain.order.UploadState
 import com.monjur.cafepos.domain.sync.SaleUpload
 import com.monjur.cafepos.domain.sync.SyncOrders
+import com.monjur.cafepos.presentation.common.components.Notice
+import com.monjur.cafepos.presentation.common.formatter.formatBdt
 
 @Composable
 internal fun UploadStatus(sales: List<SaleUpload>, error: String?, retry: (String) -> Unit) {

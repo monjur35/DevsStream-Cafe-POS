@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.common.formatter
 
 import com.monjur.cafepos.domain.pricing.POISHA_PER_BDT
 import java.util.Locale

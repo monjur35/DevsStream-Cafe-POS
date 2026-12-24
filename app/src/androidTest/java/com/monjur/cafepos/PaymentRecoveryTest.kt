@@ -22,13 +22,15 @@ import com.monjur.cafepos.domain.pricing.OrderLine
 import com.monjur.cafepos.domain.time.BusinessClock
 import com.monjur.cafepos.domain.time.BusinessTime
 import com.monjur.cafepos.platform.LegacyTerminalAdapter
-import com.monjur.cafepos.presentation.*
+import com.monjur.cafepos.presentation.catalog.CatalogViewModel
+import com.monjur.cafepos.presentation.main.ConnectionStatus
+import com.monjur.cafepos.presentation.main.MainScreen
 import com.monjur.cafepos.ui.theme.CafePOSTheme
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.util.UUID
 
 class PaymentRecoveryTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()

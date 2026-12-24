@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.checkout.state
 
 import com.monjur.cafepos.domain.order.CashTender
 import com.monjur.cafepos.domain.order.Checkout

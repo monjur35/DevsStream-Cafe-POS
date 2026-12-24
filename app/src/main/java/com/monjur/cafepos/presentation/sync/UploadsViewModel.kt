@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.sync
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

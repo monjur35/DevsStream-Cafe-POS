@@ -1,10 +1,10 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.catalog
 
 import com.monjur.cafepos.data.api.CafeCatalog
-import com.monjur.cafepos.domain.order.*
 import com.monjur.cafepos.domain.catalog.CatalogRepository
 import com.monjur.cafepos.domain.catalog.ItemSelection
 import com.monjur.cafepos.domain.catalog.RefreshResult
+import com.monjur.cafepos.domain.order.*
 import com.monjur.cafepos.domain.pricing.OrderLine
 import com.monjur.cafepos.domain.time.BusinessClock
 import com.monjur.cafepos.domain.time.BusinessTime

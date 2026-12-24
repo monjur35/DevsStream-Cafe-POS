@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.common.formatter
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

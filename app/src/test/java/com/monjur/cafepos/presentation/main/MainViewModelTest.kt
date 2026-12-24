@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.main
 
 import com.monjur.cafepos.domain.NetworkMonitor
 import io.mockk.every

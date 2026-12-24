@@ -21,16 +21,16 @@ import com.monjur.cafepos.domain.sync.SyncResult
 import com.monjur.cafepos.domain.time.BusinessTime
 import com.monjur.cafepos.platform.sync.UploadScheduler
 import com.monjur.cafepos.platform.sync.UploadWorkerFactory
-import com.monjur.cafepos.presentation.UploadStatus
-import com.monjur.cafepos.presentation.UploadsViewModel
+import com.monjur.cafepos.presentation.sync.UploadStatus
+import com.monjur.cafepos.presentation.sync.UploadsViewModel
+import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
 
 class UploadTest {
     @get:Rule val ui = createComposeRule()

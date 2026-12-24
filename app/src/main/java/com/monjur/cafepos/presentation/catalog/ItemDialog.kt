@@ -1,4 +1,4 @@
-package com.monjur.cafepos.presentation
+package com.monjur.cafepos.presentation.catalog
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,21 +7,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.monjur.cafepos.domain.catalog.Catalog
-
-@Composable
-internal fun Stepper(label: String, count: Int, minimum: Int, change: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { change(count - 1) }, enabled = count > minimum,
-            modifier = Modifier.semantics { contentDescription = "Decrease $label" }) { Text("−") }
-        Text(count.toString())
-        IconButton(onClick = { change(count + 1) }, enabled = count < Int.MAX_VALUE,
-            modifier = Modifier.semantics { contentDescription = "Increase $label" }) { Text("+") }
-    }
-}
+import com.monjur.cafepos.presentation.catalog.state.Draft
+import com.monjur.cafepos.presentation.common.components.Notice
+import com.monjur.cafepos.presentation.common.components.Stepper
+import com.monjur.cafepos.presentation.common.formatter.formatBdt
 
 @Composable
 internal fun ItemDialog(menu: Catalog, draft: Draft, model: CatalogViewModel) {
