@@ -2,6 +2,9 @@ package com.monjur.cafepos.di
 
 import android.content.Context
 import androidx.room.Room
+import com.monjur.cafepos.data.api.FakeOrderApi
+import com.monjur.cafepos.data.api.FakeServerClock
+import com.monjur.cafepos.data.api.OrderApi
 import com.monjur.cafepos.data.order.OrderDatabase
 import com.monjur.cafepos.data.order.RoomOrderLedger
 import com.monjur.cafepos.domain.order.CartStore
@@ -18,6 +21,11 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object OrderModule {
+    @Provides @Singleton
+    fun fakeOrderApi(clock: FakeServerClock) = FakeOrderApi(clock::now)
+
+    @Provides fun orderApi(api: FakeOrderApi): OrderApi = api
+
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): OrderDatabase =
         Room.databaseBuilder(context, OrderDatabase::class.java, "orders.db").build()

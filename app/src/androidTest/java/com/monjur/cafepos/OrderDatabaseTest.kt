@@ -4,7 +4,11 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.monjur.cafepos.data.api.CallBehavior
 import com.monjur.cafepos.data.api.FakeCatalogApi
+import com.monjur.cafepos.data.api.FakeOrderApi
 import com.monjur.cafepos.data.api.OrderPayload
+import com.monjur.cafepos.data.api.PostBehavior
+import com.monjur.cafepos.data.api.PostOrderResult
+import com.monjur.cafepos.data.api.PostOutcome
 import com.monjur.cafepos.data.order.OrderDatabase
 import com.monjur.cafepos.data.order.RoomOrderLedger
 import com.monjur.cafepos.domain.catalog.ItemSelection
@@ -219,5 +223,28 @@ class OrderDatabaseTest {
         assertEquals(2, ledger.payload(draft.id).payments.size)
         assertEquals(0L, paid.remainingPoisha)
         assertEquals(2, terminal.charges)
+    }
+
+    @Test fun lostResponseReplaysFrozenSaleAfterRoomReopens() = runBlocking {
+        var outcome = PostOutcome.HTTP_500_AFTER_SAVE
+        val server = FakeOrderApi({ time.epochMillis }) { PostBehavior(0, outcome) }
+        val order = begin("lost")
+        ledger.reserveCard(order.id, 10000, "saved-ref")
+        val partial = ledger.resolveCard(order.id, "saved-ref", AttemptState.APPROVED, time)
+        val paid = ledger.recordCash(order.id, "cash", partial.remainingPoisha, time)
+        val original = ledger.payload(order.id)
+        assertEquals(PostOrderResult.Http500, server.postOrder(original))
+        assertEquals(1, server.orderCount())
+
+        // Reopen only the client. A separate server would retain its committed sale.
+        reopen()
+        api.switchToVersionTwo()
+        assertEquals(UploadState.PENDING, ledger.find(order.id)!!.upload)
+        outcome = PostOutcome.SUCCESS
+        val retry = server.postOrder(ledger.payload(order.id)) as PostOrderResult.Accepted
+        assertTrue(retry.duplicate)
+        assertEquals(original, server.savedOrder(order.id))
+        assertEquals(1, server.orderCount())
+        assertEquals(paid, ledger.find(order.id))
     }
 }

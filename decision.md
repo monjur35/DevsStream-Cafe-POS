@@ -61,6 +61,15 @@ Each percentage calculation rounds to the nearest poisha. Only the final payable
 
 Calling charge again can take the money twice, even with the same reference. Only the status check is safe to repeat. A fresh simulated terminal loses its in-memory records, so NOT_FOUND after a restart still needs reconciliation.
 
+### C3 — What if the app closes after the server saves the sale?
+
+1. The server has saved the sale, but Room still shows a paid order with a PENDING upload. The app never received the server order number.
+2. On the next launch the upload worker should pick up that pending order when the network is available. It rebuilds the request from the saved sale using the original client order ID, prices and payments.
+3. The server recognises the ID and returns the original order number with duplicate set to true. There is still one sale on the server.
+4. The worker should save that number and mark the upload SYNCED together. The local receipt stays the same and the cashier never charges the customer again.
+
+This assumes the server kept its records. The in-app fake loses its map when Android kills the whole process. I can reproduce the lost response by keeping the fake alive and reopening Room. After a real process kill a fresh fake can return duplicate false and issue a new number.
+
 ### C4 — The phone says 19 November and the café is offline. Which day gets the sale?
 
 The phone's date alone can't tell us. The sale belongs to the date in Dhaka at the estimated server time.
