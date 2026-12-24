@@ -2,6 +2,7 @@ package com.monjur.cafepos.data.order
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.monjur.cafepos.data.order.dao.UploadDao
 import com.monjur.cafepos.data.order.dao.CartDao
 import com.monjur.cafepos.data.order.dao.OrderDao
 import com.monjur.cafepos.data.order.dao.OrderLineDao
@@ -27,6 +28,7 @@ import com.monjur.cafepos.data.order.entity.ReceiptCounter
 abstract class OrderDatabase : RoomDatabase() {
     abstract fun carts(): CartDao
     abstract fun orders(): OrderDao
+    abstract fun uploads(): UploadDao
     abstract fun orderLines(): OrderLineDao
     abstract fun payments(): PaymentDao
     abstract fun receiptCounters(): ReceiptCounterDao

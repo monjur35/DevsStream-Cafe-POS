@@ -16,6 +16,12 @@ For cash, I record only the amount owed. If the bill is 231 BDT and the customer
 
 Upload starts as PENDING. Acknowledgement changes it to SYNCED. After five failures the cashier can retry a FAILED upload without taking payment again.
 
+#### Upload order and retry
+
+Room assigns a sequence when checkout starts. I send paid orders in that order, even if two timestamps match. I keep the oldest pending sale at the front during backoff. The fifth failed submission moves it to FAILED so one bad sale cannot hold up the rest of the shift.
+
+Retry gives that sale five fresh attempts with its original sequence, receipt and client order ID. It never repeats a payment. A duplicate acknowledgement is enough to save the server number and mark the sale SYNCED. Waiting offline or cancelling a worker does not count as a failed submission.
+
 ### D3 — When are the order ID and card reference saved?
 
 The first saved cart gets a client order ID that survives restarts and upload retries. Each new card attempt gets a separate reference.
@@ -64,9 +70,9 @@ Calling charge again can take the money twice, even with the same reference. Onl
 ### C3 — What if the app closes after the server saves the sale?
 
 1. The server has saved the sale, but Room still shows a paid order with a PENDING upload. The app never received the server order number.
-2. On the next launch the upload worker should pick up that pending order when the network is available. It rebuilds the request from the saved sale using the original client order ID, prices and payments.
+2. On the next launch the upload worker picks up that pending order when the network is available. It rebuilds the request from the saved sale using the original client order ID, prices and payments.
 3. The server recognises the ID and returns the original order number with duplicate set to true. There is still one sale on the server.
-4. The worker should save that number and mark the upload SYNCED together. The local receipt stays the same and the cashier never charges the customer again.
+4. The worker saves that number and marks the upload SYNCED together. The local receipt stays the same and the cashier never charges the customer again.
 
 This assumes the server kept its records. The in-app fake loses its map when Android kills the whole process. I can reproduce the lost response by keeping the fake alive and reopening Room. After a real process kill a fresh fake can return duplicate false and issue a new number.
 

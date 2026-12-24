@@ -47,6 +47,8 @@ ksp {
 
 dependencies {
     implementation(libs.room.runtime)
+    implementation(libs.work.runtime)
+    androidTestImplementation(libs.work.testing)
     ksp(libs.room.compiler)
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.serialization.json)

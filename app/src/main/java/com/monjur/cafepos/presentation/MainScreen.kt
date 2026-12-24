@@ -23,7 +23,12 @@ import com.monjur.cafepos.domain.catalog.Catalog
 import com.monjur.cafepos.domain.catalog.RefreshResult
 
 @Composable
-fun MainScreen(status: ConnectionStatus, state: CashierState, viewModel: CatalogViewModel) {
+fun MainScreen(
+    status: ConnectionStatus,
+    state: CashierState,
+    viewModel: CatalogViewModel,
+    uploads: @Composable () -> Unit = {}
+) {
     var orderOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(orderOpen) { orderOpen = false }
     LifecycleResumeEffect(viewModel) {
@@ -68,6 +73,7 @@ fun MainScreen(status: ConnectionStatus, state: CashierState, viewModel: Catalog
                     Text(if (state.refreshing) "Refreshing…" else if (state.result == RefreshResult.UPDATED && state.storageError == null) "Refresh" else "Retry")
                 }
             }
+            uploads()
             state.storageError?.let { Notice(it) }
             if (state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (menu == null) {
