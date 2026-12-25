@@ -8,6 +8,14 @@ The menu API, order server and card terminal are all simulated inside the app. N
 
 [Decisions and checkpoints](decision.md) · [Answers and calculations](answers.md)
 
+## Install the debug APK
+
+The prebuilt APK is in [`apk/CafePOS-debug.apk`](apk/CafePOS-debug.apk). Use Android 13 or newer for checkout. To install it from the repository root with a device connected, run
+
+```sh
+adb install -r apk/CafePOS-debug.apk
+```
+
 ## Run it locally
 
 1. Open the project root in Android Studio and let Gradle sync. Install Android SDK Platform 37.1 and Platform Tools through SDK Manager. The project includes the Gradle wrapper. The command-line build was tested with JDK 25.
