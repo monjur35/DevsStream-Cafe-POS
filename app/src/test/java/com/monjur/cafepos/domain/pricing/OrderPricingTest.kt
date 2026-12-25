@@ -58,6 +58,21 @@ class OrderPricingTest {
     }
 
     @Test
+    fun extraBrownieOnTc06() {
+        val updated = cart.map { line ->
+            if (line.selection.productId == "brownie") line.copy(quantity = line.quantity + 1) else line
+        }
+        val order = priceOrder(updated, menu, "DEVS10", afternoon)
+        println("Q6 poisha: gross=${order.grossPoisha}, P1=${order.cheapestFreePoisha}, " +
+            "P2=${order.happyHourPoisha}, subtotal=${order.subtotalPoisha}, " +
+            "coupon=${order.discount.amountPoisha}, VAT=${order.vatPoisha}, payable=${order.payablePoisha}")
+        assertEquals(1, order.lines.sumOf { it.freeUnits })
+        assertEquals(12_000L, order.cheapestFreePoisha)
+        assertEquals(12_000L, order.discount.amountPoisha)
+        assertEquals(121_600L, order.payablePoisha)
+    }
+
+    @Test
     fun tc07HappyHourEndsAndCouponHitsCap() {
         val order = quote("2026-11-20T17:00:00")
         checkCart(order, 0L)

@@ -37,6 +37,7 @@ class LegacyTerminalAdapterTest {
         assertEquals(0, queries)
         runCurrent()
         assertEquals(CardResult.Approved(null), result.await())
+        println("Q5 at ${testScheduler.currentTime} ms: status=$status, charges=$charges, lookups=$queries")
         callback.onDeclined("late")
         assertEquals(CardResult.Approved(null), result.await())
         assertEquals(1, queries)

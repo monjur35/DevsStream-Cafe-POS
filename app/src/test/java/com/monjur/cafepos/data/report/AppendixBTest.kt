@@ -6,6 +6,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppendixBTest {
+    @Test fun o3Rounding() {
+        val (cart, time) = AppendixB.sales.single { it.cart.id == "O3" }
+        val order = priceOrder(cart.lines, CafeCatalog.initial, cart.coupon, time)
+        println("Q4 poisha: gross=${order.grossPoisha}, happyHour=${order.happyHourPoisha}, " +
+            "subtotal=${order.subtotalPoisha}, discount=${order.discount.amountPoisha}, " +
+            "net=${order.discountedSubtotalPoisha}, VAT=${order.vatPoisha}, " +
+            "beforeRounding=${order.beforeRoundingPoisha}, payable=${order.payablePoisha}")
+        assertEquals(94_050L, order.discountedSubtotalPoisha)
+        assertEquals(4_703L, order.vatPoisha)
+        assertEquals(98_753L, order.beforeRoundingPoisha)
+        assertEquals(98_800L, order.payablePoisha)
+    }
+
     @Test fun tc18EngineAnswersQ1ThroughQ3() {
         val payable = AppendixB.sales.associate { sale ->
             val cart = sale.cart
