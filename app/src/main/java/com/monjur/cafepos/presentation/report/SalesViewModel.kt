@@ -53,7 +53,9 @@ class SalesViewModel @Inject constructor(
         }
     }
 
-    fun today() { saved["reportDay"] = TODAY }
+    fun today() {
+        if (selection.value == TODAY) retry() else saved["reportDay"] = TODAY
+    }
     fun choose(day: LocalDate) { saved["reportDay"] = day.toString() }
     fun sample() { saved["reportDay"] = SAMPLE }
     fun retry() { refresh.value++ }

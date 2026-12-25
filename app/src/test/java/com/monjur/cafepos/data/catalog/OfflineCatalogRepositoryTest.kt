@@ -40,6 +40,29 @@ class OfflineCatalogRepositoryTest {
         OfflineCatalogRepository(api, disk, clock, StandardTestDispatcher(testScheduler))
 
     @Test
+    fun correctedNetworkTimeReplacesStaleDecemberAnchorWithoutMenuRefresh() = runTest {
+        networkTime = Instant.parse("2026-12-22T19:08:09Z").toEpochMilli()
+        val repo = OfflineCatalogRepository(
+            api, disk, clock, StandardTestDispatcher(testScheduler), server::now
+        )
+        api.switchToVersionTwo()
+        repo.refresh()
+        assertEquals(LocalDate.of(2026, 12, 23), repo.now()?.date)
+
+        fail = true
+        val corrected = Instant.parse("2026-12-25T05:17:22Z").toEpochMilli()
+        networkTime = corrected
+        assertEquals(LocalDate.of(2026, 12, 25), repo.now()?.date)
+        assertEquals(corrected + 150_000, repo.now()?.epochMillis)
+
+        networkTime = null
+        clock.elapsed += 5000
+        val restarted = open()
+        assertEquals(corrected + 155_000, restarted.now()?.epochMillis)
+        assertEquals(2, restarted.current().version)
+    }
+
+    @Test
     fun firstOfflineLaunchHasMenuButNoInventedTime() = runTest {
         networkTime = null
         fail = true

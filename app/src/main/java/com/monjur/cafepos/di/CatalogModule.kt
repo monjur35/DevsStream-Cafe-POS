@@ -39,8 +39,12 @@ object CatalogModule {
 
     @Provides
     @Singleton
-    fun provideRepository(source: CatalogSource, store: AndroidCatalogStore, clock: AndroidBootClock) =
-        OfflineCatalogRepository(source, store, clock)
+    fun provideRepository(
+        source: CatalogSource,
+        store: AndroidCatalogStore,
+        clock: AndroidBootClock,
+        server: FakeServerClock
+    ) = OfflineCatalogRepository(source, store, clock, serverTimeMillis = server::now)
 
     @Provides
     fun provideCatalog(repository: OfflineCatalogRepository): CatalogRepository = repository

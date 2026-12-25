@@ -18,7 +18,8 @@ class OfflineCatalogRepository(
     private val source: CatalogSource,
     private val store: CatalogStore,
     private val clock: BootClock,
-    private val io: CoroutineDispatcher = Dispatchers.IO
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val serverTimeMillis: () -> Long? = { null }
 ) : CatalogRepository, BusinessClock {
     private val refreshLock = Mutex()
     private val storageLock = Mutex()
@@ -47,7 +48,27 @@ class OfflineCatalogRepository(
 
     override suspend fun now(): BusinessTime? = withContext(io) {
         storageLock.withLock {
-            loadOnce()?.anchor?.estimate(clock, restored)?.let(::BusinessTime)
+            val cache = loadOnce()
+            val estimated = cache?.anchor?.estimate(clock, restored)
+            // Android can correct network time while the cached menu remains unchanged.
+            val current = serverTimeMillis()?.takeIf { it > 0 }
+                ?: return@withLock estimated?.let(::BusinessTime)
+            if (estimated == null || kotlin.math.abs(current - estimated) >= 1_000L) {
+                val corrected = CatalogCache(
+                    cache?.catalog ?: CafeCatalog.initial,
+                    ServerAnchor(current, clock.elapsedMillis(), clock.bootCount)
+                )
+                if (loaded) {
+                    try {
+                        store.write(cacheJson.encodeToString(corrected))
+                    } catch (_: IOException) {
+                        // Keep the corrected time for this process even if storage is full.
+                    }
+                    saved = corrected
+                    restored = false
+                }
+            }
+            BusinessTime(current)
         }
     }
 
